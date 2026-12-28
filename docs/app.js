@@ -1,5 +1,5 @@
-// After `npm run deploy` in worker/, put the printed workers.dev address here.
-const API = ['localhost', '127.0.0.1'].includes(location.hostname) ? `http://${location.hostname}:8787` : 'https://lla-radio.CHANGE-ME.workers.dev';
+// Address printed by `npm run deploy` in worker/.
+const API = ['localhost', '127.0.0.1'].includes(location.hostname) ? `http://${location.hostname}:8787` : 'https://lla-radio.maierhofer-l.workers.dev';
 const RATE = 24000;
 const MAX_BYTES = 45 * 1024 * 1024; // server accepts 50 MB; about 90 minutes
 const MIMES = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/ogg;codecs=opus'];
