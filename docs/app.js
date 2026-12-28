@@ -129,6 +129,12 @@ function level(pcm) {
 
 // ---- recording ----
 
+const MIC_ERRORS = {
+  NotAllowedError: 'Das Mikrofon ist gesperrt. Erlaube es in den Browser-Einstellungen für diese Seite.',
+  // Firefox also reports this when the operating system blocks its microphone access.
+  NotFoundError: 'Der Browser findet kein Mikrofon. Ist eines da, sperrt es das System: Auf dem Mac unter Systemeinstellungen > Datenschutz & Sicherheit > Mikrofon, in Windows unter Einstellungen > Datenschutz und Sicherheit > Mikrofon den Browser einschalten und neu starten.',
+};
+
 async function startSending() {
   starting = true;
   notice('');
@@ -137,7 +143,7 @@ async function startSending() {
   let stream, ctx;
   try {
     ctx = new AudioContext();
-    ctx.resume();
+    ctx.resume().catch(() => {}); // rejects if closed after a microphone error
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     await ctx.audioWorklet.addModule('worklet.js');
     const mimeType = MIMES.find((m) => MediaRecorder.isTypeSupported(m));
@@ -173,7 +179,7 @@ async function startSending() {
     sending = null;
     stream?.getTracks().forEach((t) => t.stop());
     ctx?.close();
-    notice(e.name === 'NotAllowedError' ? 'Das Mikrofon ist gesperrt. Erlaube es in den Browser-Einstellungen für diese Seite.' : `Aufnahme geht nicht: ${e.message}`);
+    notice(MIC_ERRORS[e.name] ?? `Aufnahme geht nicht: ${e.message}`);
   }
   starting = false;
   audioSession();
