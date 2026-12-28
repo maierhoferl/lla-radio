@@ -27,7 +27,9 @@ export default {
   },
 };
 
-const cleanName = (s) => (s ?? '').replace(/[\p{Cc}\p{Cf}]/gu, '').trim().slice(0, 24) || 'Gerät';
+// Lone surrogates (\p{Cs}, e.g. an emoji cut in half) would make encodeURIComponent throw on download.
+const clean = (s, max) => String(s ?? '').trim().slice(0, max).replace(/[\p{Cc}\p{Cf}\p{Cs}]/gu, '').trim();
+const cleanName = (s) => clean(s, 24) || 'Gerät';
 
 export class Room extends DurableObject {
   constructor(ctx, env) {
@@ -122,6 +124,11 @@ export class Room extends DurableObject {
       if (other) this.update(other.ws, { sending: false });
       this.lastAudio = Date.now();
       this.update(ws, { sending: true });
+    } else if (m?.t === 'rename' && clean(m.name, 60)) {
+      this.sql.exec('UPDATE rec SET name = ? WHERE id = ? AND ready = 1', clean(m.name, 60), String(m.id));
+    } else if (m?.t === 'delete') {
+      // Everyone in the room may rename and delete: devices have no lasting identity to check against.
+      this.remove(String(m.id));
     } else return;
     this.broadcast();
   }

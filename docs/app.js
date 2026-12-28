@@ -270,7 +270,7 @@ function renderRecordings() {
     const min = Math.max(1, Math.round((r.expires - now) / 60000));
     return { ...r, left: min > 90 ? `${Math.round(min / 60)} Std.` : `${min} Min.` };
   });
-  const key = JSON.stringify([rows.map((r) => [r.id, r.left]), playing]);
+  const key = JSON.stringify([rows.map((r) => [r.id, r.name, r.left]), playing]);
   if (key === shownKey) return; // keeps keyboard focus while others join and leave
   shownKey = key;
   $('empty').hidden = rows.length > 0;
@@ -284,6 +284,8 @@ function renderRecordings() {
         el('div', {}, el('strong', { textContent: r.name }), el('small', { textContent: `${time}, ${mmss(r.duration)} Min. Wird in ${r.left} gelöscht.` })),
         el('button', { className: 'link', textContent: playing === r.id ? 'Läuft' : 'Abspielen', onclick: () => playRecording(r.id, src) }),
         el('a', { href: src, textContent: 'Herunterladen', download: '' }),
+        el('button', { className: 'link', textContent: 'Umbenennen', onclick: () => renameRecording(r) }),
+        el('button', { className: 'link', textContent: 'Löschen', onclick: () => deleteRecording(r) }),
       );
     }),
   );
@@ -301,6 +303,21 @@ function playRecording(id, src) {
   $('player').src = src;
   $('player').play().catch(() => notice('Dieses Gerät kann die Aufnahme nicht abspielen. Lade sie herunter.'));
   renderRecordings();
+}
+
+function change(m) {
+  if (!state) return notice('Gerade keine Verbindung. Versuch es gleich nochmal.');
+  notice('');
+  say(m);
+}
+
+function renameRecording({ id, name }) {
+  const next = prompt('Name der Aufnahme (höchstens 60 Zeichen)', name)?.trim();
+  if (next && next !== name) change({ t: 'rename', id, name: next });
+}
+
+function deleteRecording({ id, name }) {
+  if (confirm(`„${name}“ für alle im Raum löschen? Das lässt sich nicht rückgängig machen.`)) change({ t: 'delete', id });
 }
 
 function renderPending() {

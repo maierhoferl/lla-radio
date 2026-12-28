@@ -1,6 +1,6 @@
 # LLA Radio Ö9
 
-Live-Radio im Browser für alle Geräte im selben Netzwerk (iPhone, Mac, Windows). Ein Gerät sendet, die anderen hören live mit. Jede Aufnahme liegt danach 24 Stunden zum Abspielen und Herunterladen bereit.
+Live-Radio im Browser für alle Geräte im selben Netzwerk (iPhone, Mac, Windows). Ein Gerät sendet, die anderen hören live mit. Jede Aufnahme liegt danach 24 Stunden zum Abspielen und Herunterladen bereit. Alle im Raum können sie umbenennen oder vorher löschen.
 
 - `docs/`: Website für GitHub Pages, ohne Build-Schritt
 - `worker/`: Backend, ein Cloudflare Worker mit einem Durable Object pro Raum (Free-Plan)
@@ -10,7 +10,7 @@ Live-Radio im Browser für alle Geräte im selben Netzwerk (iPhone, Mac, Windows
     cd worker && npm install && npm run dev      # Backend auf :8787
     python3 -m http.server 8000 -d docs          # Website auf http://localhost:8000
 
-`npm test` in `worker/` prüft Live-Ton, Upload, Download, Raumtrennung und Löschung.
+`npm test` in `worker/` prüft Live-Ton, Upload, Download, Umbenennen, Raumtrennung und Löschung.
 
 ## Veröffentlichen
 

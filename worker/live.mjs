@@ -68,6 +68,17 @@ try {
   assert.deepEqual(new Uint8Array(await part.arrayBuffer()), file.slice(1048570, 2097161));
   assert.equal((await fetch(`${http}/recordings/${id}?code=anderer`)).status, 404, 'other rooms cannot fetch it');
 
+  const gone = (await (await post('audio/mp4')).json()).id;
+  other.say({ t: 'delete', id }); // other room: must have no effect
+  b.say({ t: 'rename', id, name: '  Probe / Lied 1 ' + 'x'.repeat(44) + '🎵' }); // limit cuts the emoji in half
+  b.say({ t: 'rename', id, name: '   ' }); // empty: ignored
+  b.say({ t: 'delete', id: gone });
+  await sleep(300);
+  assert.deepEqual(b.state.recordings.map((r) => [r.id, r.name]), [[id, 'Probe / Lied 1 ' + 'x'.repeat(44)]]);
+  assert.equal((await fetch(`${http}/recordings/${gone}?code=test`)).status, 404, 'deleted recording is gone');
+  const renamed = await fetch(`${http}/recordings/${id}?code=test`, { headers: { Range: 'bytes=0-1' } });
+  assert.match(renamed.headers.get('content-disposition'), /_Probe%20%2F%20Lied%201%20x+\.m4a/);
+
   await sleep(RETENTION + 1500);
   assert.equal(b.state.recordings.length, 0, 'expired recording leaves the list');
   assert.equal((await fetch(`${http}/recordings/${id}?code=test`)).status, 404);
