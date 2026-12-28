@@ -18,7 +18,9 @@ let ws = null;
 let state = null; // last state message from the server
 let listening = null; // { ctx, next }
 let sending = null; // { stream, ctx, recorder, parts, size, started, confirmed, discard }
-let starting = false;
+let starting = false; // from the tap until we are on air
+let countdown = 0; // 3, 2, 1 before going on air
+let cancelled = false;
 const pending = new Set(); // recordings not on the server yet
 
 // ---- connection ----
@@ -49,7 +51,7 @@ function connect() {
       if (sending && !sending.confirmed) {
         sending.discard = true;
         stopSending();
-        notice(`${m.name} sendet gerade. Warte, bis der Kanal frei ist.`);
+        notice(`${m.name} war schneller. Warte kurz, dann bist du dran.`);
       }
       return;
     }
@@ -88,12 +90,17 @@ function audioSession() {
 
 // ---- listening ----
 
+// The browser may hold back or interrupt sound; then we are not really hearing anything.
+const hearing = () => listening?.ctx.state === 'running';
+
 function toggleListen() {
+  if (listening && !hearing()) return void listening.ctx.resume();
   if (listening) {
     listening.ctx.close();
     listening = null;
   } else {
     listening = { ctx: new AudioContext({ sampleRate: RATE }), next: 0 };
+    listening.ctx.onstatechange = render;
     listening.ctx.resume();
   }
   audioSession();
@@ -137,6 +144,7 @@ const MIC_ERRORS = {
 
 async function startSending() {
   starting = true;
+  cancelled = false;
   notice('');
   render();
   audioSession();
@@ -148,6 +156,13 @@ async function startSending() {
     await ctx.audioWorklet.addModule('worklet.js');
     const mimeType = MIMES.find((m) => MediaRecorder.isTypeSupported(m));
     const recorder = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 64000 });
+    for (countdown = 3; countdown; countdown--) {
+      render();
+      await new Promise((r) => setTimeout(r, 800));
+      const other = state?.devices.find((d) => d.sending);
+      if (cancelled) throw { notice: '' };
+      if (other) throw { notice: `${other.name} war schneller. Warte kurz, dann bist du dran.` };
+    }
     const s = (sending = { stream, ctx, recorder, parts: [], size: 0, started: Date.now(), confirmed: false, discard: false });
 
     recorder.ondataavailable = ({ data }) => {
@@ -179,9 +194,10 @@ async function startSending() {
     sending = null;
     stream?.getTracks().forEach((t) => t.stop());
     ctx?.close();
-    notice(MIC_ERRORS[e.name] ?? `Aufnahme geht nicht: ${e.message}`);
+    notice(e.notice ?? MIC_ERRORS[e.name] ?? `Aufnahme geht nicht: ${e.message}`);
   }
   starting = false;
+  countdown = 0;
   audioSession();
   stayAwake();
   render();
@@ -218,6 +234,22 @@ async function upload(item) {
 
 const notice = (text) => ($('notice').textContent = text);
 
+// What is going on right now: [kind (colour), symbol, title, explanation]
+function status(live, mine) {
+  if (countdown) return ['wait', countdown, 'Gleich geht’s los', 'Sprich, sobald das Feld rot wird.'];
+  if (starting) return ['wait', '🎤', 'Mikrofon geht an', 'Fragt der Browser? Tippe auf „Erlauben“.'];
+  if (sending && !mine) return ['wait', '🎤', 'Aufnahme läuft', 'Live hört dich gerade niemand.'];
+  if (!state) return ['wait', '⏳', 'Verbinde …', 'Einen Moment bitte.'];
+  if (mine) {
+    const n = state.devices.filter((d) => d.listening && d.id !== state.me).length;
+    return ['onair', '🎤', 'Du bist live!', n > 1 ? `${n} Geräte hören dir zu.` : n ? '1 Gerät hört dir zu.' : 'Gerade hört niemand zu. Es wird aber aufgenommen.'];
+  }
+  if (live && hearing()) return ['hearing', '🔊', `Du hörst ${live.name}`, 'Du bist dran, wenn das Feld wieder hell ist.'];
+  if (live) return ['muted', '🔇', `${live.name} spricht`, 'Dein Ton ist aus. Tippe auf „Zuhören“.'];
+  if (hearing()) return ['idle', '👂', 'Gerade ist es still', 'Dein Ton ist an. Du hörst, sobald jemand spricht.'];
+  return ['muted', '🔇', 'Dein Ton ist aus', 'Tippe auf „Zuhören“.'];
+}
+
 function render() {
   const on = !!me;
   $('login').hidden = on;
@@ -226,9 +258,14 @@ function render() {
 
   const devices = state?.devices ?? [];
   const live = devices.find((d) => d.sending);
-  const mine = live?.id === state?.me;
+  const mine = !!live && live.id === state.me;
+  const [kind, ...texts] = status(live, mine);
+  $('status').hidden = !on;
+  $('status').dataset.kind = kind;
+  ['status-icon', 'status-title', 'status-text'].forEach((id, i) => {
+    if ($(id).textContent !== String(texts[i])) $(id).textContent = texts[i]; // screen readers announce every write
+  });
   $('dial').classList.toggle('live', !!live);
-  $('status').textContent = !on ? 'Ausgeschaltet' : !state ? 'Verbinde …' : !live ? 'Sendepause' : mine ? 'Du bist auf Sendung' : listening ? `${live.name} ist auf Sendung` : `${live.name} sendet. Drück „Hören“.`;
 
   // ponytail: 12 names fit on the dial; the rest are only counted
   const shown = devices.slice(0, 12);
@@ -243,20 +280,21 @@ function render() {
       return li;
     }),
   );
-  if (devices.length > 12) $('status').textContent += ` (${devices.length} Geräte)`;
+  if (devices.length > 12) $('stations').append(el('li', { textContent: `+ ${devices.length - 12} weitere`, style: 'right:0;bottom:0' }));
   $('needle').style.setProperty('--at', live ? at(shown.indexOf(live)) : 0);
   if (!live) $('needle').style.setProperty('--shake', '0px');
 
-  $('listen').setAttribute('aria-pressed', !!listening);
-  $('record').setAttribute('aria-pressed', !!sending);
-  $('record').disabled = starting || (!sending && (!state || (live && !mine)));
+  $('listen').textContent = hearing() ? '🔇 Ton ausschalten' : '▶ Zuhören';
+  $('listen').classList.toggle('call', !hearing());
+  $('record').disabled = starting ? !countdown : !sending && (!state || (live && !mine));
   tick();
   $('alone').hidden = !state || devices.length > 1;
   renderRecordings();
 }
 
 function tick() {
-  $('record').textContent = sending ? `Beenden ${mmss((Date.now() - sending.started) / 1000)}` : 'Aufnehmen';
+  const other = state?.devices.find((d) => d.sending && d.id !== state.me);
+  $('record').textContent = sending ? `⏹ Fertig ${mmss((Date.now() - sending.started) / 1000)}` : countdown ? 'Abbrechen' : other ? `${other.name} ist dran` : '🎤 Sprechen';
 }
 setInterval(tick, 500);
 setInterval(renderRecordings, 60000);
@@ -270,25 +308,38 @@ function renderRecordings() {
     const min = Math.max(1, Math.round((r.expires - now) / 60000));
     return { ...r, left: min > 90 ? `${Math.round(min / 60)} Std.` : `${min} Min.` };
   });
-  const key = JSON.stringify([rows.map((r) => [r.id, r.name, r.left]), playing]);
+  const key = JSON.stringify([rows.map((r) => [r.id, r.name, r.left]), playing, $('player').paused]);
   if (key === shownKey) return; // keeps keyboard focus while others join and leave
   shownKey = key;
+  const focused = document.activeElement.id;
+  const open = document.querySelector('#recordings details[open]')?.id;
   $('empty').hidden = rows.length > 0;
   $('recordings').replaceChildren(
     ...rows.map((r) => {
       const time = new Date(r.created).toLocaleString('de-AT', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
       const src = url(`/recordings/${r.id}`);
+      const on = playing === r.id && !$('player').paused;
       return el(
         'li',
         {},
+        el('button', { id: `play-${r.id}`, className: 'play', textContent: on ? '⏸' : '▶', ariaLabel: `${r.name} ${on ? 'anhalten' : 'abspielen'}`, onclick: () => playRecording(r.id, src) }),
         el('div', {}, el('strong', { textContent: r.name }), el('small', { textContent: `${time}, ${mmss(r.duration)} Min. Wird in ${r.left} gelöscht.` })),
-        el('button', { className: 'link', textContent: playing === r.id ? 'Läuft' : 'Abspielen', onclick: () => playRecording(r.id, src) }),
-        el('a', { href: src, textContent: 'Herunterladen', download: '' }),
-        el('button', { className: 'link', textContent: 'Umbenennen', onclick: () => renameRecording(r) }),
-        el('button', { className: 'link', textContent: 'Löschen', onclick: () => deleteRecording(r) }),
+        el(
+          'details',
+          { id: `more-${r.id}`, open: open === `more-${r.id}`, name: 'more' },
+          el('summary', { id: `dots-${r.id}`, textContent: '⋯', ariaLabel: `Mehr zu ${r.name}` }),
+          el(
+            'div',
+            {},
+            el('a', { href: src, textContent: 'Herunterladen', download: '' }),
+            el('button', { className: 'link', textContent: 'Umbenennen', onclick: () => renameRecording(r) }),
+            el('button', { className: 'link', textContent: 'Löschen', onclick: () => deleteRecording(r) }),
+          ),
+        ),
       );
     }),
   );
+  if (focused) $(focused)?.focus();
   if (playing && !rows.some((r) => r.id === playing)) {
     playing = null;
     $('player').hidden = true;
@@ -298,10 +349,11 @@ function renderRecordings() {
 }
 
 function playRecording(id, src) {
+  if (playing === id && !$('player').paused) return $('player').pause();
+  if (playing !== id) $('player').src = src;
   playing = id;
   $('player').hidden = false;
-  $('player').src = src;
-  $('player').play().catch(() => notice('Dieses Gerät kann die Aufnahme nicht abspielen. Lade sie herunter.'));
+  $('player').play().catch((e) => e.name !== 'AbortError' && notice('Dieses Gerät kann die Aufnahme nicht abspielen. Lade sie herunter.'));
   renderRecordings();
 }
 
@@ -345,7 +397,7 @@ $('login').onsubmit = (e) => {
   if (!me.name || me.code.length < 4) return void (me = null);
   localStorage.setItem('lla-radio', JSON.stringify(me));
   connect();
-  render();
+  toggleListen(); // this tap allows sound, so listening works right away
 };
 $('leave').onclick = () => {
   if (pending.size && !confirm('Eine Aufnahme ist noch nicht gespeichert und geht verloren. Trotzdem verlassen?')) return;
@@ -355,7 +407,8 @@ $('leave').onclick = () => {
   location.reload();
 };
 $('listen').onclick = toggleListen;
-$('record').onclick = () => (sending ? stopSending() : startSending());
+$('record').onclick = () => (sending ? stopSending() : starting ? (cancelled = true) : startSending());
+$('player').onplay = $('player').onpause = renderRecordings;
 addEventListener('beforeunload', (e) => (sending || pending.size) && e.preventDefault());
 
 me = JSON.parse(localStorage.getItem('lla-radio') ?? 'null');

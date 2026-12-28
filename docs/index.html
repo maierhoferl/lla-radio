@@ -6,42 +6,48 @@
 <title>LLA Radio Ö9</title>
 <meta name="description" content="Live-Radio für alle Geräte im selben WLAN.">
 <meta name="theme-color" content="#cfdcd3">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='5' fill='%230d4a43'/><path d='M4 22h24' stroke='%23f5dfa0' stroke-width='3' stroke-dasharray='2 3.5'/><path d='M20 5v22' stroke='%23e2402c' stroke-width='3'/></svg>">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="logo.png">
 <link rel="preload" href="jost.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <main>
   <header>
-    <h1>LLA Radio Ö9</h1>
+    <h1><img src="logo.svg" alt="" width="64" height="64"> LLA Radio Ö9</h1>
     <p id="where" hidden><span id="code"></span> <button id="leave" class="link">Raum verlassen</button></p>
   </header>
 
-  <section id="dial" aria-label="Senderskala">
-    <p id="status" role="status">Nicht verbunden</p>
+  <div id="status" role="status" hidden>
+    <span id="status-icon" aria-hidden="true"></span>
+    <p><strong id="status-title"></strong> <span id="status-text"></span></p>
+  </div>
+
+  <section id="dial" aria-label="Wer ist da?">
     <ul id="stations" aria-label="Geräte im Raum"></ul>
     <div class="scale" aria-hidden="true"></div>
     <div id="needle" aria-hidden="true"></div>
   </section>
 
   <form id="login">
-    <label>Name dieses Geräts <input id="name" required maxlength="24" autocomplete="off" placeholder="z. B. iPhone von Lena"></label>
+    <label>Dein Name <input id="name" required maxlength="24" autocomplete="off" placeholder="z. B. Lena"></label>
     <label>Raumcode <input id="room" required minlength="4" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="hint"></label>
     <button class="key">Einschalten</button>
-    <p id="hint">Denkt euch einen Code mit mindestens 4 Zeichen aus. Alle Geräte im selben WLAN mit demselben Code hören einander.</p>
+    <p id="hint">Denkt euch zusammen einen geheimen Code aus, mindestens 4 Zeichen. Alle brauchen denselben Code und dasselbe WLAN.</p>
   </form>
 
   <div id="radio" hidden>
     <div class="keys">
-      <button id="listen" class="key" aria-pressed="false">Hören</button>
-      <button id="record" class="key rec" aria-pressed="false">Aufnehmen</button>
+      <button id="record" class="key rec">🎤 Sprechen</button>
+      <button id="listen" class="key">▶ Zuhören</button>
     </div>
+    <p id="about">Wenn du sprichst, hören dich alle im Raum live. Dabei wird es auch aufgenommen.</p>
     <p id="notice" role="alert"></p>
-    <p id="alone" hidden>Noch kein anderes Gerät da. Fehlt eines? Es braucht dasselbe WLAN und denselben Code. VPN und iCloud Privat-Relay müssen aus sein.</p>
+    <p id="alone" hidden>Du bist noch allein hier. Die anderen brauchen dasselbe WLAN und denselben Code. Klappt es nicht? Dann VPN und iCloud Privat-Relay ausschalten.</p>
 
     <section aria-labelledby="rec-title">
       <h2 id="rec-title">Aufnahmen</h2>
-      <p id="empty">Noch nichts aufgenommen. Jede Aufnahme bleibt 24 Stunden hier und wird dann gelöscht. Was ihr herunterladet, behaltet ihr.</p>
+      <p id="empty">Noch nichts da. Aufnahmen bleiben 24 Stunden hier. Was du herunterlädst, behältst du.</p>
       <ul id="pending"></ul>
       <ul id="recordings"></ul>
       <audio id="player" controls hidden></audio>
